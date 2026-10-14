@@ -56,43 +56,21 @@ public class ImpactRepository {
             .list();
 }
 
+    /** Reach-only analysis, then store as-is. */
     public List<ImpactPredictionResponse> analyzeAndStore(
             UUID changeEventId,
             UUID fileId
     ) {
-        List<ImpactPredictionResponse> predictions =
-                jdbcClient
-                            .sql("""
-                                SELECT
-                                    affected_file_id,
-                                    affected_file_name,
-                                    impact_depth,
-                                    path_count,
-                                    min_confidence,
-                                    impact_score,
-                                    impact_level,
-                                    path,
-                                    relationship_path,
-                                    provenance_path
-                                FROM analyze_impact(:fileId)
-                                """)
-                        .param("fileId", fileId)
-                        .query((rs, rowNum) ->
-                                new ImpactPredictionResponse(
-                                        rs.getObject("affected_file_id", UUID.class),
-                                        rs.getString("affected_file_name"),
-                                        rs.getInt("impact_depth"),
-                                        rs.getInt("path_count"),
-                                        rs.getBigDecimal("min_confidence"),
-                                        rs.getBigDecimal("impact_score"),
-                                        rs.getString("impact_level"),
-                                        rs.getString("path"),
-                                        rs.getString("relationship_path"),
-                                        rs.getString("provenance_path")
-                                )
-                        )
-                        .list();
+        List<ImpactPredictionResponse> predictions = analyze(fileId);
+        storePredictions(changeEventId, predictions);
+        return predictions;
+    }
 
+    /** Stores predictions, including reach and severity when present. */
+    public void storePredictions(
+            UUID changeEventId,
+            List<ImpactPredictionResponse> predictions
+    ) {
         for (ImpactPredictionResponse prediction : predictions) {
             jdbcClient
                     .sql("""
@@ -105,7 +83,10 @@ public class ImpactRepository {
                                 min_confidence,
                                 path,
                                 relationship_path,
-                                path_count
+                                path_count,
+                                reach_score,
+                                severity,
+                                severity_rationale
                             )
                             VALUES (
                                 :changeEventId,
@@ -116,7 +97,10 @@ public class ImpactRepository {
                                 :minConfidence,
                                 :path,
                                 :relationshipPath,
-                                :pathCount
+                                :pathCount,
+                                :reachScore,
+                                :severity,
+                                :severityRationale
                             )
                             """)
                     .param("changeEventId", changeEventId)
@@ -128,11 +112,13 @@ public class ImpactRepository {
                     .param("path", prediction.path())
                     .param("relationshipPath", prediction.relationshipPath())
                     .param("pathCount", prediction.pathCount())
+                    .param("reachScore", prediction.reachScore())
+                    .param("severity", prediction.severity())
+                    .param("severityRationale", prediction.severityRationale())
                     .update();
         }
-
-        return predictions;
     }
+
     public ImpactGraphResponse getGraph(UUID fileId) {
 
     List<ImpactPredictionResponse> predictions = analyze(fileId);

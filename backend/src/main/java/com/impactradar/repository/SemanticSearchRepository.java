@@ -158,7 +158,11 @@ public class SemanticSearchRepository {
             String suggestedRelationshipType,
             double confidence,
             String evidence,
-            String modelName
+            String modelName,
+            String signalContributionsJson,
+            String supportingChunksJson,
+            String reviewBand,
+            int nullSampleSize
     ) {
         jdbcClient
                 .sql("""
@@ -172,7 +176,11 @@ public class SemanticSearchRepository {
                     confidence,
                     evidence,
                     model_name,
-                    status
+                    status,
+                    signal_contributions,
+                    supporting_chunks,
+                    review_band,
+                    null_sample_size
                 )
                 SELECT
                     :sourceFileId,
@@ -184,7 +192,11 @@ public class SemanticSearchRepository {
                     :confidence,
                     :evidence,
                     :modelName,
-                    'CANDIDATE'
+                    'CANDIDATE',
+                    CAST(:signalContributions AS jsonb),
+                    CAST(:supportingChunks AS jsonb),
+                    :reviewBand,
+                    :nullSampleSize
                 WHERE NOT EXISTS (
                     SELECT 1
                     FROM relationship_overrides ro
@@ -205,6 +217,10 @@ public class SemanticSearchRepository {
                     confidence = EXCLUDED.confidence,
                     evidence = EXCLUDED.evidence,
                     model_name = EXCLUDED.model_name,
+                    signal_contributions = EXCLUDED.signal_contributions,
+                    supporting_chunks = EXCLUDED.supporting_chunks,
+                    review_band = EXCLUDED.review_band,
+                    null_sample_size = EXCLUDED.null_sample_size,
                     status = 'CANDIDATE'
                 """)
                 .param("sourceFileId", sourceFileId)
@@ -219,6 +235,34 @@ public class SemanticSearchRepository {
                 .param("confidence", confidence)
                 .param("evidence", evidence)
                 .param("modelName", modelName)
+                .param("signalContributions", signalContributionsJson)
+                .param("supportingChunks", supportingChunksJson)
+                .param("reviewBand", reviewBand)
+                .param("nullSampleSize", nullSampleSize)
                 .update();
+    }
+
+    /**
+     * Files already linked to, or vetoed against, the given file in either
+     * direction. Discovery must not re-suggest them.
+     */
+    public java.util.Set<UUID> findLinkedOrVetoedFileIds(UUID fileId) {
+        return new java.util.HashSet<>(jdbcClient
+                .sql("""
+                        SELECT CASE WHEN source_file_id = :fileId
+                                    THEN target_file_id
+                                    ELSE source_file_id END AS other_id
+                        FROM file_relationships
+                        WHERE source_file_id = :fileId OR target_file_id = :fileId
+                        UNION
+                        SELECT CASE WHEN source_file_id = :fileId
+                                    THEN target_file_id
+                                    ELSE source_file_id END AS other_id
+                        FROM relationship_overrides
+                        WHERE source_file_id = :fileId OR target_file_id = :fileId
+                        """)
+                .param("fileId", fileId)
+                .query((rs, n) -> rs.getObject("other_id", UUID.class))
+                .list());
     }
 }

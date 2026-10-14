@@ -10,6 +10,8 @@ public record CreateVersionResponse(
         String diff,
         int linesAdded,
         int linesRemoved,
-        List<ImpactPredictionResponse> impact
+        List<ImpactPredictionResponse> impact,
+        /** True when the edit was whitespace/formatting only and triggered no impact. */
+        boolean cosmetic
 ) {
 }

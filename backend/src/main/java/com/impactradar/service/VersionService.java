@@ -4,6 +4,7 @@ import com.impactradar.dto.CreateVersionResponse;
 import com.impactradar.dto.ImpactPredictionResponse;
 import com.impactradar.model.FileVersion;
 import com.impactradar.repository.DocumentRepository;
+import com.impactradar.scoring.ChangeSeverityScorer;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -22,15 +23,21 @@ public class VersionService {
     private final DocumentRepository documentRepository;
     private final TextDiffService textDiffService;
     private final ImpactRepository impactRepository;
+    private final SeverityAwareImpactService severityAwareImpactService;
+    private final ChangeSeverityScorer changeSeverityScorer;
 
     public VersionService(
             DocumentRepository documentRepository,
             TextDiffService textDiffService,
-            ImpactRepository impactRepository
+            ImpactRepository impactRepository,
+            SeverityAwareImpactService severityAwareImpactService,
+            ChangeSeverityScorer changeSeverityScorer
     ) {
         this.documentRepository = documentRepository;
         this.textDiffService = textDiffService;
         this.impactRepository = impactRepository;
+        this.severityAwareImpactService = severityAwareImpactService;
+        this.changeSeverityScorer = changeSeverityScorer;
     }
 
     @Transactional
@@ -71,13 +78,22 @@ public class VersionService {
                         contentHash
                 );
 
+        boolean cosmetic =
+                changeSeverityScorer.isCosmetic(
+                        previousVersion.content(),
+                        newContent
+                );
+
         String summary =
                 String.format(
-                        "Version %d created from version %d: %d lines added, %d lines removed.",
+                        "Version %d created from version %d: %d lines added, %d lines removed.%s",
                         nextVersionNumber,
                         previousVersion.versionNumber(),
                         diff.linesAdded(),
-                        diff.linesRemoved()
+                        diff.linesRemoved(),
+                        cosmetic
+                                ? " Cosmetic change (whitespace/formatting only): no downstream impact."
+                                : ""
                 );
 
         UUID changeEventId =
@@ -91,11 +107,23 @@ public class VersionService {
                         diff.linesRemoved()
                 );
 
+        /*
+         * impact(B | change) = reach(A -> B) x severity(change, B)
+         *
+         * Reach is the existing recursive graph analysis. Severity depends
+         * on what changed; a cosmetic edit yields no predictions at all.
+         */
+        List<ImpactPredictionResponse> reach =
+                impactRepository.analyze(fileId);
+
         List<ImpactPredictionResponse> impact =
-                impactRepository.analyzeAndStore(
-                        changeEventId,
-                        fileId
+                severityAwareImpactService.adjust(
+                        previousVersion.content(),
+                        newContent,
+                        reach
                 );
+
+        impactRepository.storePredictions(changeEventId, impact);
 
         return new CreateVersionResponse(
                 newVersion.id(),
@@ -104,7 +132,8 @@ public class VersionService {
                 diff.text(),
                 diff.linesAdded(),
                 diff.linesRemoved(),
-                impact
+                impact,
+                cosmetic
         );
     }
 

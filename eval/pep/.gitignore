@@ -1,0 +1,4 @@
+corpus.sql
+texts.jsonl
+results_*.json
+__pycache__/

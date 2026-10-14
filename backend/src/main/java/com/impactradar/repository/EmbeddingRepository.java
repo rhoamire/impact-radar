@@ -56,4 +56,17 @@ public class EmbeddingRepository {
                 .param("embedding", vectorLiteral)
                 .update();
     }
+
+    /** Removes stale chunks with chunk_index >= firstStaleIndex for a version. */
+    public void deleteChunksFrom(UUID versionId, int firstStaleIndex) {
+        jdbcClient
+                .sql("""
+                        DELETE FROM document_chunks
+                        WHERE file_version_id = :versionId
+                          AND chunk_index >= :firstStaleIndex
+                        """)
+                .param("versionId", versionId)
+                .param("firstStaleIndex", firstStaleIndex)
+                .update();
+    }
 }

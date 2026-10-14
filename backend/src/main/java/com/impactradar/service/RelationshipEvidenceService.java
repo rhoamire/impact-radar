@@ -11,6 +11,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 import com.impactradar.dto.RelationshipEvidence;
+import com.impactradar.scoring.DocumentMentions;
 
 @Service
 public class RelationshipEvidenceService {
@@ -134,46 +135,8 @@ public class RelationshipEvidenceService {
             String content,
             String fileName
     ) {
-        String normalizedFileName =
-                normalizePhrase(fileName);
-
-        if (content.contains(normalizedFileName)) {
-            return true;
-        }
-
-        String baseName =
-                removeDocumentTypeSuffix(normalizedFileName);
-
-        return !baseName.isBlank()
-                && content.contains(baseName);
-    }
-
-    private String normalizePhrase(
-            String text
-    ) {
-        return text
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("[^a-z0-9]+", " ")
-                .replaceAll("\\s+", " ")
-                .trim();
-    }
-
-    private String removeDocumentTypeSuffix(
-            String fileName
-    ) {
-        String result = fileName;
-
-        result = result.replaceFirst(
-                "\\s+test\\s+plan$",
-                ""
-        );
-
-        result = result.replaceFirst(
-                "\\s+(design|specification|schema|runbook)$",
-                ""
-        );
-
-        return result.trim();
+        // Shared with the corpus profile so both agree on what is a mention.
+        return DocumentMentions.mentions(content, fileName);
     }
 
     private boolean containsDependencyLanguage(
@@ -319,6 +282,11 @@ public class RelationshipEvidenceService {
         };
     }
 
+    /**
+     * Legacy hand-weighted score. Candidate confidence now comes from
+     * CorpusProfile (unsupervised, corpus-relative); this value is kept only
+     * for direction/type evidence and its existing unit test.
+     */
     private double calculateEvidenceConfidence(
         boolean sourceMentionsTarget,
         boolean targetMentionsSource,

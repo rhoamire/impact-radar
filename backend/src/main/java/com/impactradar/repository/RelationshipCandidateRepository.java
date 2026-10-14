@@ -42,7 +42,9 @@ public class RelationshipCandidateRepository {
                     c.model_name,
                     c.status,
                     c.created_at,
-                    c.reviewed_at
+                    c.reviewed_at,
+                    c.signal_contributions::text AS signal_contributions,
+                    c.review_band
 
                 FROM relationship_candidates c
 
@@ -64,6 +66,7 @@ public class RelationshipCandidateRepository {
                             THEN 1
                         ELSE 2
                     END,
+                    c.confidence DESC NULLS LAST,
                     c.similarity DESC
                 """)
             .param("fileId", fileId)
@@ -121,7 +124,11 @@ public class RelationshipCandidateRepository {
                     rs.getObject(
                         "reviewed_at",
                         java.time.OffsetDateTime.class
-                    )
+                    ),
+
+                    rs.getString("signal_contributions"),
+
+                    rs.getString("review_band")
                 )
             )
             .list();

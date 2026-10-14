@@ -16,15 +16,18 @@ public class EmbeddingIndexService {
     private final EmbeddingService embeddingService;
     private final EmbeddingRepository embeddingRepository;
     private final DocumentRepository documentRepository;
+    private final ChunkingService chunkingService;
 
     public EmbeddingIndexService(
             EmbeddingService embeddingService,
             EmbeddingRepository embeddingRepository,
-            DocumentRepository documentRepository
+            DocumentRepository documentRepository,
+            ChunkingService chunkingService
     ) {
         this.embeddingService = embeddingService;
         this.embeddingRepository = embeddingRepository;
         this.documentRepository = documentRepository;
+        this.chunkingService = chunkingService;
     }
 
     public void indexCurrentVersion(
@@ -38,24 +41,38 @@ public class EmbeddingIndexService {
                         )
                 );
 
-        String content = version.content();
+        java.util.List<String> chunks =
+                chunkingService.chunk(version.content());
 
-        var embedding = embeddingService.embed(content);
-
-        if (embedding.size() != 384) {
-            throw new IllegalStateException(
-                    "Expected 384-dimensional embedding, got "
-                            + embedding.size()
+        if (chunks.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Document has no content to index: " + fileId
             );
         }
 
-        embeddingRepository.saveEmbedding(
-                version.id(),
-                0,
-                content,
-                sha256(content),
-                embedding
-        );
+        for (int index = 0; index < chunks.size(); index++) {
+            String chunk = chunks.get(index);
+
+            var embedding = embeddingService.embed(chunk);
+
+            if (embedding.size() != 384) {
+                throw new IllegalStateException(
+                        "Expected 384-dimensional embedding, got "
+                                + embedding.size()
+                );
+            }
+
+            embeddingRepository.saveEmbedding(
+                    version.id(),
+                    index,
+                    chunk,
+                    sha256(chunk),
+                    embedding
+            );
+        }
+
+        // Re-indexing a version that previously had more chunks.
+        embeddingRepository.deleteChunksFrom(version.id(), chunks.size());
     }
 
     private String sha256(String content) {

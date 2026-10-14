@@ -23,5 +23,7 @@ public record RelationshipCandidateResponse(
     String modelName,
     String status,
     OffsetDateTime createdAt,
-    OffsetDateTime reviewedAt
+    OffsetDateTime reviewedAt,
+    String signalContributions,
+    String reviewBand
 ) {}
