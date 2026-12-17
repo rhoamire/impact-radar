@@ -1,0 +1,21 @@
+{
+  "source": "https://github.com/python/peps",
+  "commit": "193d435ad52b993d7ab2b133d543dd6b78fbcfbd",
+  "seed": 20261013,
+  "max_body_chars": 4000,
+  "min_body_chars": 800,
+  "documents": 740,
+  "undirected_links": 86,
+  "links_by_type": {
+    "depends_on": 39,
+    "supersedes": 47
+  },
+  "config_A_hidden": 18,
+  "config_A_visible": 68,
+  "references_masked": {
+    "url": 301,
+    "role": 3628,
+    "pepN": 767,
+    "pep-NNNN": 2
+  }
+}

@@ -1,42 +1,51 @@
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: impact-radar-postgres
+    container_name: impact-radar-py-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: impact_radar
       POSTGRES_USER: impact_radar
       POSTGRES_PASSWORD: impact_radar
+    # 15433 so it can run next to the Java stack (15432) for parity runs
     ports:
-      - "15432:5432"
+      - "15433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U impact_radar -d impact_radar"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   backend:
     build:
-      context: ./backend
-    container_name: impact-radar-backend
+      context: .
+    container_name: impact-radar-py-backend
     restart: unless-stopped
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/impact_radar
-      DB_USERNAME: impact_radar
-      DB_PASSWORD: impact_radar
+      DATABASE_URL: postgresql://impact_radar:impact_radar@postgres:5432/impact_radar
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       OLLAMA_MODEL: gemma4
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # 8081 so it can run next to the Java backend (8080) for parity runs
     ports:
-      - "8080:8080"
+      - "8081:8080"
 
   frontend:
     build:
       context: ./frontend
-    container_name: impact-radar-frontend
+    container_name: impact-radar-py-frontend
     depends_on:
       - backend
+    # nginx.conf proxies to http://backend:8080, which is this service
     ports:
-      - "80:80"
+      - "8000:80"
 
 volumes:
   postgres_data:

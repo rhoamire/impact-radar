@@ -1,0 +1,13 @@
+source,target,relationship_type,author_hint
+Charge Service Design,Fraud Scoring Design,depends_on,"shared identifiers: risk_score, fraud_decision"
+Refund Service Design,Charge API Specification,depends_on,"shared identifiers: /v2/refunds, refund_id"
+API Gateway Design,Charge API Specification,depends_on,explicit mention by title
+Rate Limiting Design,API Gateway Design,references,explicit mention: 'API gateway'; shared retry_after_seconds
+Observability Runbook,Charge Service Design,references,shared identifier charge_error_rate; mention 'charge service'
+Security Review Checklist,Webhook Delivery Design,references,shared identifier: signing_secret
+Security Review Checklist,Merchant Authentication Design,references,"shared identifiers: authorization_token, refunds:write"
+Reconciliation Job Design,Platform Database Schema,depends_on,"shared identifiers: ledger_entries, settlement_exceptions"
+Payments QA Test Plan,Webhook Delivery Design,references,shared identifier: webhook_event_id
+Incident Response Playbook,Observability Runbook,references,explicit mention by title
+Data Retention Policy,Ledger Service Design,references,"semantic only: immutable accounting records, no shared identifiers"
+Web Checkout Design,Mobile SDK Specification,references,"shared behaviour: charge_state, idempotency_key; no title mention"
